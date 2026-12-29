@@ -33,7 +33,7 @@ print('{"type":"turn.completed","usage":{"input_tokens":12,"output_tokens":3}}')
     def call(self, *args, brief="check"):
         return subprocess.run([sys.executable, BRIDGE, "--project", self.root, *args], input=brief,
                               text=True, capture_output=True,
-                              env=dict(os.environ, HOME=str(self.root), USERPROFILE=str(self.root), PATH=str(self.root)+":"+os.environ["PATH"]))
+                              env=dict(os.environ, HOME=str(self.root), USERPROFILE=str(self.root), PATH=str(self.root)+os.pathsep+os.environ["PATH"]))
 
     def test_default(self):
         result = self.call("--model", "example", "--effort", "low", brief="$(exit 9)")
