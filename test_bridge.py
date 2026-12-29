@@ -64,3 +64,28 @@ print('{"type":"turn.completed","usage":{"input_tokens":12,"output_tokens":3}}')
         self.assertEqual(data["calls"], {"debug": 1})
         self.assertEqual(data["tokens"]["input_tokens"], 12)
         self.assertNotIn("sensitive", (self.root / ".ask-codex/calls.jsonl").read_text())
+
+    def test_stats_skips_incomplete_and_invalid_entries(self):
+        import json
+        folder = self.root / ".ask-codex"
+        folder.mkdir()
+        log = folder / "calls.jsonl"
+        raw = "\n".join([
+            json.dumps({"role": "review", "status": 0, "turns": 1, "tokens": {"input_tokens": 10, "output_tokens": 4}}),
+            "{}",
+            json.dumps({"role": "secret-role", "status": "bad", "turns": 1, "tokens": {}}),
+            json.dumps({"role": "review", "status": 0, "turns": 1, "tokens": {"input_tokens": "nope"}}),
+            "not json",
+            json.dumps({"role": "debug", "status": 1, "turns": 0, "tokens": {"input_tokens": 5}}),
+        ]) + "\n"
+        log.write_text(raw, encoding="utf-8")
+        result = self.call("--stats")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        data = json.loads(result.stdout)
+        self.assertEqual(data["calls"], {"review": 1, "debug": 1})
+        self.assertEqual(data["failed"], 1)
+        self.assertEqual(data["without_usage"], 1)
+        self.assertEqual(data["skipped"], 4)
+        self.assertEqual(data["tokens"], {"input_tokens": 15, "output_tokens": 4})
+        self.assertNotIn("secret-role", result.stdout + result.stderr)
+        self.assertEqual(log.read_text(encoding="utf-8"), raw)

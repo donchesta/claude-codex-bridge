@@ -43,7 +43,7 @@ def record(events, folder, role, status):
 def report(folder):
     roles = Counter()
     tokens = Counter()
-    failed = missing = 0
+    failed = missing = skipped = 0
     path = folder / "calls.jsonl"
     if path.exists():
         with path.open(encoding="utf-8") as stream:
@@ -51,12 +51,34 @@ def report(folder):
                 try:
                     row = json.loads(line)
                 except ValueError:
+                    skipped += 1
                     continue
-                roles[row["role"]] += 1
-                failed += row["status"] != 0
-                missing += not row["turns"]
-                tokens.update(row["tokens"])
-    print(json.dumps(dict(calls=roles, failed=failed, without_usage=missing, tokens=tokens),
+                if not isinstance(row, dict):
+                    skipped += 1
+                    continue
+                role = row.get("role")
+                status = row.get("status")
+                turns = row.get("turns")
+                row_tokens = row.get("tokens")
+                if (
+                    not isinstance(role, str)
+                    or type(status) is not int
+                    or type(turns) is not int
+                    or turns < 0
+                    or not isinstance(row_tokens, dict)
+                    or any(
+                        not isinstance(k, str) or type(v) is not int or v < 0
+                        for k, v in row_tokens.items()
+                    )
+                ):
+                    skipped += 1
+                    continue
+                roles[role] += 1
+                failed += status != 0
+                missing += not turns
+                tokens.update(row_tokens)
+    print(json.dumps(dict(calls=roles, failed=failed, skipped=skipped,
+                          without_usage=missing, tokens=tokens),
                      indent=2, sort_keys=True))
 
 
